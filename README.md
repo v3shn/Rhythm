@@ -3,7 +3,7 @@
 **Your vibe, on repeat.**  
 Developed by [@v3shn](https://github.com/v3shn) · [Instagram](https://www.instagram.com/v3shn/)
 
-Rhythm is a native Android music player for Jelly Bean, KitKat and Lollipop. The installable file is **Rhythm-1.1.0-Universal.apk**. The package name is `com.v3shn.rhythm`. Android 4.1 (API 16) is the minimum version. The APK includes ARMv7, ARM64, x86 and x86-64.
+Rhythm is a native Android music player for Jelly Bean, KitKat and Lollipop. The installable file is **Rhythm-1.1.1-Universal.apk**. The package name is `com.v3shn.rhythm`. Android 4.1 (API 16) is the minimum version. The APK includes ARMv7, ARM64, x86 and x86-64.
 
 ## Waveform seeking in 1.1
 

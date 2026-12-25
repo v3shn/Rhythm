@@ -8,8 +8,8 @@ android {
         applicationId = "com.v3shn.rhythm"
         minSdk = 16
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.1.1"
     }
 
     val keyFile = rootProject.file(".signing/rhythm.p12")

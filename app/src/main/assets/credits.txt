@@ -1,4 +1,4 @@
-Rhythm 1.1.0
+Rhythm 1.1.1
 Developed by @v3shn, December 2026
 
 Adapted from PixelMusic v2.0 by Anshul Yadav and contributors

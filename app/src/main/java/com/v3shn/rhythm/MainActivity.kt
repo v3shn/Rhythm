@@ -637,7 +637,7 @@ class MainActivity : Views() {
         contact("Instagram", handle, "https://www.instagram.com/${handle.drop(1)}/")
         contact("GitHub", handle, "https://github.com/${handle.drop(1)}")
         body.gap(10)
-        body.add(paragraph("Rhythm 1.1.0 · Based on PixelMusic 2.0 and PixelPlayerOSS. Music search uses YouTube Music and JioSaavn. When full audio is unavailable, Rhythm checks for a matching recording via saavn.sumit.co. Lyrics by LRCLIB.", 13), margin = 20)
+        body.add(paragraph("Rhythm 1.1.1 · Based on PixelMusic 2.0 and PixelPlayerOSS. Music search uses YouTube Music and JioSaavn. When full audio is unavailable, Rhythm checks for a matching recording via saavn.sumit.co. Lyrics by LRCLIB.", 13), margin = 20)
         body.gap(10)
         body.add(chip("Credits and licenses") {
             val text = listOf("credits.txt", "LICENSE.txt").joinToString("\n\n") { assets.open(it).bufferedReader().use { f -> f.readText() } }
