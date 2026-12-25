@@ -1,0 +1,235 @@
+package com.v3shn.rhythm
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.net.Uri
+import android.os.Binder
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import com.google.android.exoplayer2.C
+import com.google.android.exoplayer2.DefaultLoadControl
+import com.google.android.exoplayer2.ExoPlayer
+import com.google.android.exoplayer2.MediaItem
+import com.google.android.exoplayer2.PlaybackException
+import com.google.android.exoplayer2.Player as State
+import com.google.android.exoplayer2.audio.AudioAttributes
+import com.google.android.exoplayer2.source.ProgressiveMediaSource
+import com.google.android.exoplayer2.upstream.DefaultDataSource
+import com.google.android.exoplayer2.upstream.DataSource
+import java.io.IOException
+
+@Suppress("DEPRECATION")
+class Player : Service() {
+    private val app get() = application as Rhythm
+    inner class Local : Binder() { val service get() = this@Player }
+    override fun onBind(intent: Intent) = Local()
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var engine: ExoPlayer
+    private lateinit var renderers: WaveRenderers
+    private val waves = android.util.LruCache<String, TrackWave>(24)
+    internal var wave = TrackWave(0)
+        private set
+    var listener: (() -> Unit)? = null
+    var queue = emptyList<Track>()
+        private set
+    private var original = emptyList<Track>()
+    var index = -1
+        private set
+    var shuffled = false
+        private set
+    var repeat = 0
+        private set
+    var error: String? = null
+        private set
+    var sleepMinutes = 0
+        private set
+    private var counted = false
+    private var restoring = false
+    var playbackSource: Source? = null
+        private set
+    val current get() = queue.getOrNull(index)
+    val playing get() = engine.playWhenReady && error == null && engine.playbackState != State.STATE_ENDED
+    val buffering get() = engine.playbackState == State.STATE_BUFFERING
+    val position get() = engine.currentPosition.coerceAtLeast(0).toInt()
+    val buffered get() = engine.bufferedPosition.coerceAtLeast(0).toInt()
+    val duration get() = if (engine.duration > 0) engine.duration.toInt() else current?.length ?: 0
+    private val timer = Runnable {
+        sleepMinutes = 0
+        engine.pause()
+        update()
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        if (Build.VERSION.SDK_INT >= 26) {
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(
+                NotificationChannel("playback", "Music playback", NotificationManager.IMPORTANCE_LOW))
+        }
+        renderers = WaveRenderers(this)
+        engine = ExoPlayer.Builder(this, renderers)
+            .setLoadControl(DefaultLoadControl.Builder()
+                .setBufferDurationsMs(8000, 24000, 1100, 2200).setTargetBufferBytes(2 shl 20).build())
+            .build()
+        engine.setAudioAttributes(AudioAttributes.DEFAULT, true)
+        engine.setHandleAudioBecomingNoisy(true)
+        engine.setWakeMode(C.WAKE_MODE_LOCAL)
+        engine.addListener(object : State.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                if (restoring) return
+                if (state == State.STATE_READY && duration > 0) wave.durationMs = duration
+                if (state == State.STATE_ENDED) {
+                    when {
+                        repeat == 2 -> select(index)
+                        index + 1 < queue.size || repeat == 1 -> next()
+                        else -> { engine.pause(); update() }
+                    }
+                } else update()
+            }
+            override fun onPlayWhenReadyChanged(ready: Boolean, reason: Int) = update()
+            override fun onIsPlayingChanged(active: Boolean) {
+                if (active && !counted) {
+                    counted = true
+                    current?.let { app.remember(it) }
+                }
+                update()
+            }
+            override fun onPlayerError(e: PlaybackException) {
+                val cause = generateSequence<Throwable>(e) { it.cause }.filterIsInstance<IOException>()
+                    .firstOrNull { it.message != null && !it.message.orEmpty().contains("://") }
+                error = cause?.message?.take(140) ?: "This track could not play. Tap play to retry."
+                engine.pause()
+                update()
+            }
+        })
+    }
+
+    fun play(list: List<Track>, at: Int, mix: Boolean = false) {
+        if (at !in list.indices) return
+        original = list.toList()
+        shuffled = mix
+        queue = if (mix) original.shuffled() else original
+        select(if (mix) 0 else at)
+    }
+
+    fun select(at: Int) {
+        val track = queue.getOrNull(at) ?: return
+        startService(Intent(this, Player::class.java))
+        restoring = true
+        engine.stop()
+        index = at
+        val selected = waves.get(track.key) ?: TrackWave(track.length).also { waves.put(track.key, it) }
+        wave = selected
+        // Order this switch between stopping the previous renderer and preparing the next.
+        engine.createMessage { _, _ -> renderers.target = selected }.send()
+        error = null
+        counted = false
+        val local = track.source == Source.DEVICE
+        playbackSource = track.source
+        val resolved by lazy { app.catalog.resolve(track).also { choice ->
+            handler.post {
+                if (current === track) {
+                    playbackSource = choice.first
+                    update()
+                }
+            }
+        } }
+        val factory = if (local) DefaultDataSource.Factory(this) else DataSource.Factory { AudioSource(app) { resolved } }
+        val uri = if (local) Uri.parse(track.id) else Uri.parse("rhythm://audio/$at")
+        engine.setMediaSource(ProgressiveMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri(uri)))
+        restoring = false
+        engine.prepare()
+        engine.play()
+        update()
+    }
+
+    fun toggle() {
+        if (current == null) return
+        if (error != null || engine.playbackState == State.STATE_ENDED) select(index)
+        else if (playing) engine.pause() else engine.play()
+    }
+
+    fun seek(ms: Int) = engine.seekTo(ms.toLong())
+    fun next() { if (queue.isNotEmpty()) select((index + 1) % queue.size) }
+    fun previous() {
+        if (position > 3500) seek(0)
+        else if (queue.isNotEmpty()) select((index + queue.size - 1) % queue.size)
+    }
+    fun shuffle() {
+        val t = current ?: return
+        shuffled = !shuffled
+        queue = if (shuffled) listOf(t) + queue.filterIndexed { i, _ -> i != index }.shuffled() else original
+        index = queue.indexOf(t)
+        update()
+    }
+    fun cycle() { repeat = (repeat + 1) % 3; update() }
+    fun sleep(minutes: Int) {
+        handler.removeCallbacks(timer)
+        sleepMinutes = minutes
+        if (minutes > 0) handler.postDelayed(timer, minutes * 60000L)
+        update()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            "toggle" -> toggle()
+            "next" -> next()
+            "previous" -> previous()
+            "close" -> clear()
+        }
+        if (current == null) stopSelf()
+        return START_NOT_STICKY
+    }
+
+    fun clear() {
+        queue = emptyList()
+        original = emptyList()
+        index = -1
+        sleep(0)
+        engine.stop()
+        engine.clearMediaItems()
+        stopForeground(true)
+        stopSelf()
+        listener?.invoke()
+    }
+
+    private fun update() {
+        if (restoring) return
+        listener?.invoke()
+        val t = current ?: return
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
+        fun command(action: String) = PendingIntent.getService(this, 0, Intent(this, Player::class.java).setAction(action), flags)
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).setAction("now"), flags)
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "playback") else Notification.Builder(this)
+        val icon = if (playing) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled
+        val label = if (playing) "Pause" else "Play"
+        val notification = builder.setContentTitle(t.title).setContentText(error ?: t.artist)
+            .setSmallIcon(R.drawable.ic_music_note).setContentIntent(open)
+            .setOngoing(playing).setDeleteIntent(command("close"))
+            .addAction(R.drawable.ic_skip_previous_filled, "Back", command("previous"))
+            .addAction(icon, label, command("toggle"))
+            .addAction(R.drawable.ic_skip_next_filled, "Next", command("next")).build()
+        if (playing) startForeground(10, notification)
+        else {
+            stopForeground(false)
+            if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(10, notification)
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        listener = null
+        restoring = true
+        handler.removeCallbacksAndMessages(null)
+        engine.release()
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(10)
+        super.onDestroy()
+    }
+}

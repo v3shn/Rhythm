@@ -1,0 +1,14 @@
+/.work/
+/.signing/
+/.gradle/
+/.idea/
+/.kotlin/
+/local.properties
+**/build/
+*.iml
+*.keystore
+*.jks
+*.apk
+*.idsig
+keystore.properties
+/Rhythm-*-source.zip

@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Rhythm</string>
+    <string name="tagline">Your vibe, on repeat.</string>
+    <string name="developer">\@v3shn</string>
+    <style name="AppTheme" parent="@android:style/Theme.Holo.Light.NoActionBar">
+        <item name="android:windowBackground">#FFF9EF</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+</resources>

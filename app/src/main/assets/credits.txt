@@ -1,0 +1,11 @@
+Rhythm 1.1.0
+Developed by @v3shn, December 2026
+
+Adapted from PixelMusic v2.0 by Anshul Yadav and contributors
+https://github.com/ianshulyadav/PixelMusic
+Includes Kotlin cloud clients, models, parsers, URL validation and rounded icons. Based in part on PixelPlayerOSS by Theo Vilardo and Duhan Yağmur Delikkulak, and PixelPlayer. Distributed under the GNU GPL v3. See the accompanying source and notices.
+
+ExoPlayer and AndroidX by Google, OkHttp and Okio by Square, Kotlin by JetBrains, Conscrypt by the Android Open Source Project. Apache License 2.0
+https://www.apache.org/licenses/LICENSE-2.0
+
+InnerTube, ViMusic and ArchiveTune are acknowledged by the upstream project. This independent app is not affiliated with YouTube or its providers.
