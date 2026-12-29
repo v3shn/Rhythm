@@ -6,11 +6,13 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Binder
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.widget.RemoteViews
 import com.google.android.exoplayer2.C
 import com.google.android.exoplayer2.DefaultLoadControl
 import com.google.android.exoplayer2.ExoPlayer
@@ -59,6 +61,10 @@ class Player : Service() {
         private set
     private var counted = false
     private var restoring = false
+    private lateinit var remote: Remote
+    /** A small cover for the system, and the song it belongs to. */
+    private var cover: Bitmap? = null
+    private var coverKey = ""
     var playbackSource: Source? = null
         private set
     val current get() = queue.getOrNull(index)
@@ -90,6 +96,7 @@ class Player : Service() {
             (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(
                 NotificationChannel("playback", "Music playback", NotificationManager.IMPORTANCE_LOW))
         }
+        remote = Remote.create(this)
         renderers = WaveRenderers(this)
         engine = ExoPlayer.Builder(this, renderers)
             .setLoadControl(DefaultLoadControl.Builder()
@@ -176,7 +183,13 @@ class Player : Service() {
         else if (playing) engine.pause() else engine.play()
     }
 
-    fun seek(ms: Int) = engine.seekTo(ms.toLong())
+    fun resume() { if (!playing) toggle() }
+    fun pause() { if (playing) toggle() }
+
+    fun seek(ms: Int) {
+        engine.seekTo(ms.toLong())
+        current?.let { remote.show(this, it, cover) }
+    }
     fun next() { if (queue.isNotEmpty()) select((index + 1) % queue.size) }
     fun previous() {
         if (position > 3500) seek(0)
@@ -200,6 +213,8 @@ class Player : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             "toggle" -> toggle()
+            "play" -> resume()
+            "pause" -> pause()
             "next" -> next()
             "previous" -> previous()
             "close" -> clear()
@@ -215,35 +230,65 @@ class Player : Service() {
         sleep(0)
         engine.stop()
         engine.clearMediaItems()
+        remote.hide()
         stopForeground(true)
         stopSelf()
         listener?.invoke()
+    }
+
+    /** Get the cover for the system once for each song. */
+    private fun dress(t: Track) {
+        if (coverKey == t.key) return
+        coverKey = t.key
+        cover = null
+        app.images.execute {
+            val full = app.cover(t) ?: return@execute
+            // Other processes receive a copy with every change, so keep it small.
+            val side = minOf(full.width, full.height)
+            val square = Bitmap.createBitmap(full, (full.width - side) / 2, (full.height - side) / 2, side, side)
+            val small = if (side > 256) Bitmap.createScaledBitmap(square, 256, 256, true) else square
+            handler.post { if (coverKey == t.key && current?.key == t.key) { cover = small; update() } }
+        }
+    }
+
+    /** Old Android hides the buttons of a notification until it is opened, so put them in the bar itself. */
+    private fun bar(t: Track, command: (String) -> PendingIntent) = RemoteViews(packageName, R.layout.notification).apply {
+        setTextViewText(R.id.title, t.title)
+        setTextViewText(R.id.artist, error ?: t.artist)
+        cover?.let { setImageViewBitmap(R.id.cover, it) } ?: setImageViewResource(R.id.cover, R.drawable.rhythm)
+        setImageViewResource(R.id.toggle, if (playing) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled)
+        setContentDescription(R.id.toggle, getString(if (playing) R.string.pause else R.string.play))
+        setOnClickPendingIntent(R.id.previous, command("previous"))
+        setOnClickPendingIntent(R.id.toggle, command("toggle"))
+        setOnClickPendingIntent(R.id.next, command("next"))
     }
 
     private fun update() {
         if (restoring) return
         listener?.invoke()
         val t = current ?: return
+        dress(t)
+        remote.show(this, t, cover)
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
         fun command(action: String) = PendingIntent.getService(this, 0, Intent(this, Player::class.java).setAction(action), flags)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).setAction("now"), flags)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "playback") else Notification.Builder(this)
-        val icon = if (playing) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled
-        val label = if (playing) "Pause" else "Play"
-        val notification = builder.setContentTitle(t.title).setContentText(error ?: t.artist)
+        builder.setContentTitle(t.title).setContentText(error ?: t.artist)
             .setSmallIcon(R.drawable.ic_music_note).setContentIntent(open)
             .setOngoing(playing).setDeleteIntent(command("close"))
-            .addAction(R.drawable.ic_skip_previous_filled, "Back", command("previous"))
-            .addAction(icon, label, command("toggle"))
-            .addAction(R.drawable.ic_skip_next_filled, "Next", command("next")).build()
+        if (Build.VERSION.SDK_INT >= 21) {
+            builder.addAction(R.drawable.ic_skip_previous_filled, getString(R.string.previous), command("previous"))
+                .addAction(if (playing) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled,
+                    getString(if (playing) R.string.pause else R.string.play), command("toggle"))
+                .addAction(R.drawable.ic_skip_next_filled, getString(R.string.next), command("next"))
+            remote.style(builder, cover)
+        } else builder.setPriority(Notification.PRIORITY_HIGH).setContent(bar(t, ::command))
+        val notification = builder.build()
         if (playing) startForeground(10, notification)
         else {
             stopForeground(false)
-            if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(10, notification)
-            }
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(10, notification)
         }
     }
 
@@ -251,6 +296,7 @@ class Player : Service() {
         listener = null
         restoring = true
         handler.removeCallbacksAndMessages(null)
+        remote.release()
         engine.release()
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(10)
         super.onDestroy()

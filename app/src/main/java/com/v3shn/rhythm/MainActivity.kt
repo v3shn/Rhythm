@@ -939,6 +939,10 @@ class MainActivity : Views() {
             add(label(getString(R.string.tagline), 17, color = { onPrimaryContainerVariant }), WRAP)
             gap(10)
             add(label("Developed by ${getString(R.string.developer)}", 15, true, { onPrimaryContainer }), WRAP)
+            gap(4)
+            add(label("Version ${app.version.versionName}", 15, color = { onPrimaryContainerVariant }), WRAP)
+            gap(14)
+            add(pill("Check for updates") { checkUpdate(0) }, WRAP)
         }
         body.add(intro, margin = 12)
         body.gap(18)
@@ -959,7 +963,7 @@ class MainActivity : Views() {
         contact("Instagram", handle, "https://www.instagram.com/${handle.drop(1)}/")
         contact("GitHub", handle, "https://github.com/${handle.drop(1)}")
         body.gap(8)
-        body.add(paragraph("Rhythm ${app.version.versionName} · Based on PixelMusic 2.0 and PixelPlayerOSS. Colors follow the cover of the song you play. Music search uses YouTube Music and JioSaavn. When full audio is unavailable, Rhythm checks JioSaavn for a matching recording, with saavn.sumit.co as a backup. Lyrics by LRCLIB.", 13), margin = 20)
+        body.add(paragraph("Based on PixelMusic 2.0 and PixelPlayerOSS. Colors follow the cover of the song you play. Music search uses YouTube Music and JioSaavn. When full audio is unavailable, Rhythm checks JioSaavn for a matching recording, with saavn.sumit.co as a backup. Lyrics by LRCLIB.", 13), margin = 20)
         body.gap(12)
         body.add(pill("Credits and licenses", strong = false) {
             val text = listOf("credits.txt", "fonts/OFL.txt", "LICENSE.txt").joinToString("\n\n") { assets.open(it).bufferedReader().use { f -> f.readText() } }

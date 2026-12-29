@@ -278,8 +278,7 @@ open class Views : Activity() {
             val requested = key
             app.images.execute {
                 if (key != requested || isFinishing) return@execute
-                val bitmap = app.bitmaps.get(requested) ?: if (t.art.isEmpty()) null else fetch(t)
-                if (bitmap != null) app.bitmaps.put(requested, bitmap)
+                val bitmap = app.cover(t)
                 val seed = if (!wanted) null else if (bitmap != null) main(bitmap) else blank(requested)
                 // A cover that failed to load may work next time, so its stand-in is not kept.
                 if (seed != null && (bitmap != null || t.art.isEmpty())) app.seeds.put(requested, seed)
@@ -291,17 +290,6 @@ open class Views : Activity() {
                 }
             }
         }
-
-        private fun fetch(t: Track): Bitmap? = runCatching {
-            if (t.source == Source.DEVICE) {
-                val uri = Uri.parse("content://media/external/audio/albumart/${t.art}")
-                contentResolver.openInputStream(uri)?.use { readImage(it) }
-            } else {
-                app.http.newCall(app.catalog.request(t, true)).execute().use {
-                    if (it.isSuccessful) it.body()?.byteStream()?.use { input -> readImage(input) } else null
-                }
-            }
-        }.getOrNull()
 
         private fun main(cover: Bitmap): Int {
             val small = Bitmap.createScaledBitmap(cover, Tones.SIDE, Tones.SIDE, true)
@@ -337,25 +325,6 @@ open class Views : Activity() {
                 canvas.drawRoundRect(rect, r, r, paint)
             }
         }
-    }
-
-    private fun readImage(input: InputStream): Bitmap? {
-        val out = java.io.ByteArrayOutputStream()
-        val chunk = ByteArray(8192)
-        while (true) {
-            val count = input.read(chunk)
-            if (count < 0) break
-            if (out.size() + count > 2 shl 20) return null
-            out.write(chunk, 0, count)
-        }
-        val data = out.toByteArray()
-        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true; inSampleSize = 1 }
-        BitmapFactory.decodeByteArray(data, 0, data.size, options)
-        if (options.outWidth <= 0 || options.outHeight <= 0) return null
-        while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > 512) options.inSampleSize *= 2
-        options.inJustDecodeBounds = false
-        options.inPreferredConfig = Bitmap.Config.RGB_565
-        return BitmapFactory.decodeByteArray(data, 0, data.size, options)
     }
 
     fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()

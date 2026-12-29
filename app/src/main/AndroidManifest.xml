@@ -18,6 +18,7 @@
         </activity>
         <provider android:name=".UpdateFile" android:authorities="com.v3shn.rhythm.update" android:exported="false"
             android:grantUriPermissions="true"/>
+        <receiver android:name=".MediaKeys" android:exported="false"/>
         <service android:name=".Player" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
     </application>
 </manifest>

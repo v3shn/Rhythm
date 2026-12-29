@@ -2,6 +2,10 @@
     <string name="app_name">Rhythm</string>
     <string name="tagline">Your vibe, on repeat.</string>
     <string name="developer">\@v3shn</string>
+    <string name="previous">Previous</string>
+    <string name="next">Next</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
     <item name="dyes" type="id"/>
     <style name="AppTheme" parent="@android:style/Theme.Holo.Light.NoActionBar">
         <item name="android:windowBackground">#000000</item>

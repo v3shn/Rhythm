@@ -3,7 +3,7 @@
 **Your vibe, on repeat.**  
 Developed by [@v3shn](https://github.com/v3shn) · [Instagram](https://www.instagram.com/v3shn/)
 
-Rhythm is a native Android music player for Jelly Bean, KitKat and Lollipop. The installable file is **Rhythm-1.7.0-Universal.apk**. The package name is `com.v3shn.rhythm`. Android 4.1 (API 16) is the minimum version. The APK includes ARMv7, ARM64, x86 and x86-64.
+Rhythm is a native Android music player for Jelly Bean, KitKat and Lollipop. The installable file is **Rhythm-1.8.1-Universal.apk**. The package name is `com.v3shn.rhythm`. Android 4.1 (API 16) is the minimum version. The APK includes ARMv7, ARM64, x86 and x86-64.
 
 ## Look and theme in 1.5
 
@@ -26,11 +26,11 @@ The seek bar is a wavy line that moves while music plays. To see the loudness of
 * **JioSaavn lookup service** is in the same settings menu. It is optional. Rhythm asks JioSaavn directly and uses the shared service at `saavn.sumit.co` only if that fails. To use your own compatible service instead, enter its address. Rhythm runs one test search before saving. The address is remembered. Remote services need HTTPS. For HTTP on your own network, include `http://` in the address.
 * **YouTube helper** plays full YouTube songs through [yt-dlp](https://github.com/yt-dlp/yt-dlp) on your own Windows computer. It needs Python 3 and a current Node.js or Deno. Run `tools/ytdlp-helper/start-helper.bat` and keep it open. Rhythm finds it when the app opens or when a song needs it, by checking the network gateway and sending one local broadcast. If it is not found, enter the address it shows under settings, YouTube helper. Turn the helper off there on networks you do not trust, because Rhythm uses any helper that answers. Your device must be on the same network and Windows Firewall must allow Python on that network. Windows treats each network as Private or Public, so set your home network to Private. Stop the helper on shared Wi-Fi. The helper answers private network addresses only. It downloads yt-dlp on the first start and updates it on later starts. If the helper is off, Rhythm uses the sources above. yt-dlp is unofficial and may conflict with YouTube's terms.
 * **Library** shows liked tracks, recent playback, playlists and device music indexed by Android. Tap the dots beside a track, or hold the track, to like it or add it to a playlist. The player has buttons for both. Saved online tracks still need network access.
-* **Now playing** includes seeking, previous and next, shuffle, repeat, volume, sleep timer, queue, lyrics, and controls in the notification area. The volume button is beside the like button. It changes the music volume of the device, so it also works on a phone with broken volume keys. Use the queue dialog to stop playback.
+* **Now playing** includes seeking, previous and next, shuffle, repeat, volume, sleep timer, queue, lyrics, and controls in the notification area and on the lock screen. Headset buttons work too. The volume button is beside the like button. It changes the music volume of the device, so it also works on a phone with broken volume keys. Use the queue dialog to stop playback.
 
 ## Updates and problem reports
 
-Rhythm looks for a new version on the [releases page](https://github.com/v3shn/Rhythm/releases) when it opens, at most twice a day, and again when a song fails. If there is one, it shows what changed and an Update button. It downloads the APK, checks its size and SHA-256, and opens the Android installer. Android accepts only updates signed with the same key, and likes and playlists stay. Unknown sources must be allowed on the device.
+Rhythm looks for a new version on the [releases page](https://github.com/v3shn/Rhythm/releases) when it opens, at most twice a day, and again when a song fails. To look at once, tap Check for updates in About or in Settings. If there is a new version, it shows what changed and an Update button. It downloads the APK, checks its size and SHA-256, and opens the Android installer. Android accepts only updates signed with the same key, and likes and playlists stay. Unknown sources must be allowed on the device.
 
 To publish an update:
 
