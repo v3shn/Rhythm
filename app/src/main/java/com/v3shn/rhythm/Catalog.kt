@@ -28,9 +28,25 @@ data class Track(val source: Source, val id: String, val title: String, val arti
     }
 }
 
-class Catalog(private val http: OkHttpClient) {
+class Catalog(private val http: OkHttpClient, lookup: String = Saavn.SHARED, helper: String = "",
+              searches: List<() -> Collection<String>> = emptyList()) {
     private val youtube = YouTube(http)
-    private val saavn = Saavn(http)
+    private val computer = Helper(http, searches)
+    /** Address of the yt-dlp helper as returned by [checkHelper], blank to find it automatically, or [Helper.OFF]. */
+    @Volatile var helper = helper
+        set(value) { field = value; foundHelper = null }
+    /** Address found on this network. Kept only while the app runs, because it can change. */
+    @Volatile var foundHelper: String? = null
+        private set
+    fun checkHelper(input: String) = computer.check(input)
+    /** Search the network. Call this in the background. */
+    fun findHelper(): String? = if (helper == Helper.OFF) null else computer.find()?.also { foundHelper = it }
+    private val saavn = Saavn(http, lookup)
+    /** JioSaavn lookup service in use. Assign only an address returned by [checkLookup]. */
+    var lookup: String
+        get() = saavn.api
+        set(value) { saavn.api = value }
+    fun checkLookup(input: String) = Saavn.check(http, input)
     private data class Server(val key: String, val nav: NavidromeApiService? = null, val jelly: JellyfinApiService? = null)
     @Volatile private var subsonic: Server? = null
     @Volatile private var jellyfin: Server? = null
@@ -132,6 +148,29 @@ class Catalog(private val http: OkHttpClient) {
 
     fun resolve(track: Track): Pair<Source, Request> {
         if (track.source != Source.YOUTUBE) return track.source to request(track)
+        val setting = helper
+        val known = if (setting == Helper.OFF) null else foundHelper ?: setting.ifEmpty { null }
+        var problem: IOException? = null
+        fun viaHelper(base: String) = try { computer.stream(base, track.id) } catch (e: IOException) {
+            problem = e
+            if (e is HelperOfflineException) foundHelper = null
+            null
+        }
+        known?.let(::viaHelper)?.let { return Source.YOUTUBE to it }
+        direct(track)?.let { return Source.YOUTUBE to it }
+        return try { Source.SAAVN to saavn.stream(track) } catch (e: IOException) {
+            // Most listeners have no helper, so search for one last. A known one may have a new address.
+            if (known == null || problem is HelperOfflineException) {
+                findHelper()?.let(::viaHelper)?.let { return Source.YOUTUBE to it }
+            }
+            // The listener can fix their own helper, so report that instead of the fallback.
+            problem?.let { throw FinalLookupException(it.message.orEmpty(), e) }
+            throw e
+        }
+    }
+
+    /** Full audio straight from YouTube, or null when it is not offered. */
+    private fun direct(track: Track): Request? {
         // Some signed-out player responses only allow the beginning of a track.
         // Check a late byte before committing the decoder to this representation.
         try {
@@ -140,11 +179,11 @@ class Catalog(private val http: OkHttpClient) {
             val pos = if (size != null && size > 1) size - 1 else 0L
             val check = stream.newBuilder().header("Range", "bytes=$pos-$pos").build()
             val full = http.newCall(check).execute().use { it.code() == 206 }
-            if (full) return Source.YOUTUBE to stream
+            if (full) return stream
         } catch (_: IOException) {
-            // No direct AAC stream. Look for the same recording in the fallback catalog.
+            // No direct AAC stream. Let the other sources try.
         }
-        return Source.SAAVN to saavn.stream(track)
+        return null
     }
 
     fun lyrics(t: Track): String {

@@ -4,6 +4,9 @@
 /.idea/
 /.kotlin/
 /local.properties
+/tools/ytdlp-helper/.venv/
+/tools/ytdlp-helper/.cache/
+__pycache__/
 **/build/
 *.iml
 *.keystore
@@ -12,3 +15,4 @@
 *.idsig
 keystore.properties
 /Rhythm-*-source.zip
+/release/

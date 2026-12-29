@@ -21,16 +21,25 @@ import com.google.android.exoplayer2.audio.AudioAttributes
 import com.google.android.exoplayer2.source.ProgressiveMediaSource
 import com.google.android.exoplayer2.upstream.DefaultDataSource
 import com.google.android.exoplayer2.upstream.DataSource
+import com.google.android.exoplayer2.upstream.DefaultLoadErrorHandlingPolicy
+import com.google.android.exoplayer2.upstream.LoadErrorHandlingPolicy
+import com.google.android.exoplayer2.util.MimeTypes
 import java.io.IOException
 
 @Suppress("DEPRECATION")
 class Player : Service() {
     private val app get() = application as Rhythm
+    companion object { const val OFFLINE = "No internet connection. Check your network, then tap play." }
     inner class Local : Binder() { val service get() = this@Player }
     override fun onBind(intent: Intent) = Local()
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var engine: ExoPlayer
     private lateinit var renderers: WaveRenderers
+    // Each retry repeats the whole provider lookup, so give up at once when that cannot help.
+    private val retries = object : DefaultLoadErrorHandlingPolicy() {
+        override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo) =
+            if (info.exception is FinalLookupException)C.TIME_UNSET else super.getRetryDelayMsFor(info)
+    }
     private val waves = android.util.LruCache<String, TrackWave>(24)
     internal var wave = TrackWave(0)
         private set
@@ -57,6 +66,17 @@ class Player : Service() {
     val buffering get() = engine.playbackState == State.STATE_BUFFERING
     val position get() = engine.currentPosition.coerceAtLeast(0).toInt()
     val buffered get() = engine.bufferedPosition.coerceAtLeast(0).toInt()
+    /** Bit rate and codec of the song, as far as its file states them. */
+    val quality: String get() = engine.audioFormat?.run {
+        listOfNotNull(bitrate.takeIf { it > 0 }?.let { "${(it + 500) / 1000} kbps" }, when (sampleMimeType) {
+            MimeTypes.AUDIO_AAC -> "AAC"
+            MimeTypes.AUDIO_MPEG -> "MP3"
+            MimeTypes.AUDIO_OPUS -> "OPUS"
+            MimeTypes.AUDIO_VORBIS -> "OGG"
+            MimeTypes.AUDIO_FLAC -> "FLAC"
+            else -> null
+        }).joinToString(" \u2022 ")
+    }.orEmpty()
     val duration get() = if (engine.duration > 0) engine.duration.toInt() else current?.length ?: 0
     private val timer = Runnable {
         sleepMinutes = 0
@@ -101,7 +121,9 @@ class Player : Service() {
             override fun onPlayerError(e: PlaybackException) {
                 val cause = generateSequence<Throwable>(e) { it.cause }.filterIsInstance<IOException>()
                     .firstOrNull { it.message != null && !it.message.orEmpty().contains("://") }
-                error = cause?.message?.take(140) ?: "This track could not play. Tap play to retry."
+                error = if (cause is java.net.UnknownHostException) OFFLINE
+                    else cause?.message?.take(140) ?: "This track could not play. Tap play to retry."
+                app.problem("Play \"${current?.title}\" from ${current?.source?.title}", e)
                 engine.pause()
                 update()
             }
@@ -140,7 +162,8 @@ class Player : Service() {
         } }
         val factory = if (local) DefaultDataSource.Factory(this) else DataSource.Factory { AudioSource(app) { resolved } }
         val uri = if (local) Uri.parse(track.id) else Uri.parse("rhythm://audio/$at")
-        engine.setMediaSource(ProgressiveMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri(uri)))
+        engine.setMediaSource(ProgressiveMediaSource.Factory(factory).setLoadErrorHandlingPolicy(retries)
+            .createMediaSource(MediaItem.fromUri(uri)))
         restoring = false
         engine.prepare()
         engine.play()
